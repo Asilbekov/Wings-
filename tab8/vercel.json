@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "framework": "nextjs",
+  "functions": {
+    "app/api/v1/auth/**/route.ts": { "runtime": "nodejs18.x", "maxDuration": 20 },
+    "app/api/v1/reports/**/route.ts": { "runtime": "nodejs18.x", "maxDuration": 30 },
+    "app/api/v1/ai/**/route.ts": { "runtime": "nodejs18.x", "maxDuration": 20 },
+    "app/api/**/route.ts": { "runtime": "edge" }
+  },
+  "routes": [
+    { "src": "/api/(.*)", "dest": "/app/api/$1" }
+  ],
+  "crons": [
+    { "path": "/api/cron/cleanup", "schedule": "0 3 * * *" }
+  ]
+}
