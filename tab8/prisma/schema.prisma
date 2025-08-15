@@ -1,0 +1,405 @@
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["fullTextSearch"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("POSTGRES_PRISMA_URL")
+  directUrl = env("POSTGRES_URL_NON_POOLING")
+}
+
+enum TestStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+  EXPIRED
+}
+
+enum Module {
+  COGNITIVE
+  INTERESTS
+  PERSONALITY
+  VALUES
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  LIKERT_SCALE
+  PAIRED_COMPARISON
+}
+
+model Account {
+  id                String @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  emailVerified DateTime?
+  name          String?
+  image         String?
+  locale        String   @default("ru")
+  timezone      String   @default("UTC")
+
+  twoFactorEnabled Boolean  @default(false)
+  twoFactorSecret  String?
+  recoveryCodes    String[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  lastActiveAt  DateTime @default(now())
+
+  accounts  Account[]
+  sessions  Session[]
+  tests     TestSession[]
+  auditLogs AuditLog[]
+  notifications Notification[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model TestSession {
+  id              String     @id @default(cuid())
+  userId          String
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  status          TestStatus @default(IN_PROGRESS)
+  version         String     @default("2.2.0")
+
+  startedAt       DateTime   @default(now())
+  completedAt     DateTime?
+  expiresAt       DateTime
+
+  deviceType      String?
+  userAgent       String?
+  ipHash          String?
+
+  totalQuestions  Int        @default(150)
+  answeredCount   Int        @default(0)
+  currentModule   Module?
+  currentQuestion Int?
+
+  isComplete      Boolean    @default(false)
+
+  responses       Response[]
+  result          Result?
+
+  @@index([userId, status])
+  @@index([startedAt])
+  @@map("test_sessions")
+}
+
+model Response {
+  id           BigInt      @id @default(autoincrement())
+  sessionId    String
+  session      TestSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  module       Module
+  questionId   Int
+  answer       String
+  timeSpentMs  Int?
+  confidence   Float?
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  isCorrect    Boolean?
+  points       Float?
+
+  @@unique([sessionId, module, questionId])
+  @@index([sessionId])
+  @@map("responses")
+}
+
+model Result {
+  id           String      @id @default(cuid())
+  sessionId    String      @unique
+  session      TestSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  cognitiveRaw          Int
+  cognitivePercentile   Int
+  iqEquivalent          Int
+  verbalRaw             Int
+  verbalPercentile      Int
+  numericalRaw          Int
+  numericalPercentile   Int
+  abstractRaw           Int
+  abstractPercentile    Int
+  averageResponseTimeMs Int?
+  speedPercentile       Int?
+  accuracyRate          Float?
+
+  realistic             Int
+  investigative         Int
+  artistic              Int
+  social                Int
+  enterprising          Int
+  conventional          Int
+  riasecCode            String
+  primaryType           String
+  secondaryType         String
+  tertiaryType          String?
+  differentiation       Float
+  consistency           Float
+  congruence            Float?
+
+  openness              Float
+  opennessPercentile    Int
+  conscientiousness     Float
+  conscientiousnessPercentile Int
+  extraversion          Float
+  extraversionPercentile Int
+  agreeableness         Float
+  agreeablenessPercentile Int
+  neuroticism           Float
+  neuroticismPercentile Int
+  personalityFacets     Json
+
+  technical             Int
+  managerial            Int
+  autonomy              Int
+  security              Int
+  entrepreneurial       Int
+  service               Int
+  challenge             Int
+  lifestyle             Int
+  primaryAnchor         String
+  secondaryAnchor       String
+  tertiaryAnchor        String?
+  anchorClarity         Float
+
+  recommendedCareers    Json
+  careerMatches         Json
+
+  strengths             String[]
+  developmentAreas      String[]
+  keyInsights           String[]
+
+  calculationVersion    String  @default("2.2.0")
+  normGroup             String?
+
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  reports               Report[]
+  shares                Share[]
+
+  @@index([createdAt])
+  @@map("results")
+}
+
+model Question {
+  id             Int          @id
+  module         Module
+  type           QuestionType
+
+  text           String       @db.Text
+  textEn         String?      @db.Text
+  options        Json?
+  correctAnswer  String?
+  difficulty     Float?
+  discrimination Float?
+
+  scale          String?
+  category       String?
+  facet          String?
+  reversed       Boolean      @default(false)
+
+  optionA        String?      @db.Text
+  optionB        String?      @db.Text
+  anchorA        String?
+  anchorB        String?
+
+  version        String       @default("2.2.0")
+  active         Boolean      @default(true)
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([module])
+  @@index([type])
+  @@map("questions")
+}
+
+model Career {
+  id           String     @id @default(cuid())
+  title        String
+  titleEn      String?
+  description  String     @db.Text
+  descriptionEn String?   @db.Text
+
+  industry     String
+  field        String
+  level        String
+
+  education    String
+  experience   String
+  skills       String[]
+
+  riasecCodes  String[]
+  minIQ        Int         @default(90)
+  maxIQ        Int         @default(140)
+
+  idealOpenness         Float?
+  idealConscientiousness Float?
+  idealExtraversion     Float?
+  idealAgreeableness    Float?
+  idealNeuroticism      Float?
+
+  requiredAnchors       String[]
+
+  salaryMin            Int
+  salaryMedian         Int
+  salaryMax            Int
+
+  growthRate           Float
+  demandLevel          String
+  automationRisk       Float
+
+  typicalTasks         String[]
+  workEnvironment      String
+  advancement          String[]
+
+  active               Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([industry])
+  @@index([field])
+  @@index([demandLevel])
+  @@map("careers")
+}
+
+enum ReportType {
+  PDF
+  HTML
+  JSON
+}
+
+model Report {
+  id           String   @id @default(cuid())
+  resultId     String
+  result       Result   @relation(fields: [resultId], references: [id], onDelete: Cascade)
+
+  type         ReportType
+  format       String
+  language     String   @default("ru")
+
+  filename     String
+  fileUrl      String
+  fileSize     Int
+
+  generatedAt  DateTime @default(now())
+  generatedBy  String?
+  downloadCount Int     @default(0)
+  lastDownload DateTime?
+  expiresAt    DateTime?
+
+  @@index([resultId])
+  @@map("reports")
+}
+
+model Share {
+  id           String   @id @default(cuid())
+  resultId     String
+  result       Result   @relation(fields: [resultId], references: [id], onDelete: Cascade)
+
+  shareCode    String   @unique @default(cuid())
+  canView      Boolean  @default(true)
+  canDownload  Boolean  @default(false)
+  canComment   Boolean  @default(false)
+  expiresAt    DateTime?
+  maxViews     Int?
+  viewCount    Int      @default(0)
+  createdAt    DateTime @default(now())
+  lastViewedAt DateTime?
+
+  @@index([shareCode])
+  @@index([resultId])
+  @@map("shares")
+}
+
+enum NotificationType {
+  TEST_COMPLETE
+  REPORT_READY
+  SYSTEM
+}
+
+model Notification {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type         NotificationType
+  title        String
+  message      String   @db.Text
+  data         Json?
+  read         Boolean  @default(false)
+  readAt       DateTime?
+
+  channels     String[]
+  sentAt       DateTime?
+  deliveredAt  DateTime?
+
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime?
+
+  @@index([userId, read])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entity     String?
+  entityId   String?
+  oldValues  Json?
+  newValues  Json?
+  ipHash     String?
+  userAgent  String?
+  requestId  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}

@@ -1,0 +1,57 @@
+openapi: 3.1.0
+info:
+  title: TAB-8 Assessment Platform API
+  version: 2.2.0
+  description: Free & Open Source Career Assessment Platform API
+servers:
+  - url: https://{host}/api/v1
+    variables:
+      host:
+        default: your-app.vercel.app
+  - url: http://localhost:3000/api/v1
+security:
+  - BearerAuth: []
+tags:
+  - name: Health
+  - name: Assessment
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness/Readiness
+      responses:
+        '200': { description: OK }
+  /test/questions/{module}:
+    get:
+      tags: [Assessment]
+      parameters:
+        - name: module
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Module' }
+      responses:
+        '200':
+          description: Questions list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Question' }
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Module:
+      type: string
+      enum: [COGNITIVE, INTERESTS, PERSONALITY, VALUES]
+    Question:
+      type: object
+      properties:
+        id: { type: integer }
+        module: { $ref: '#/components/schemas/Module' }
+        text: { type: string }
+        type: { type: string, enum: [MULTIPLE_CHOICE, LIKERT_SCALE, PAIRED_COMPARISON] }
+        options: { type: object }
